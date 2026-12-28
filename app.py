@@ -1,53 +1,113 @@
 import asyncio
 import logging
 import random
+
 from aiogram import Bot, Dispatcher, F
 from aiogram.enums import ChatType, ParseMode
 from aiogram.client.default import DefaultBotProperties
 from aiogram.types import Message, MessageReactionUpdated
+
 from config import settings
 from db import db
 from handlers import router
 from scheduler import season_worker
 
-logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger(__name__)
+
 
 def chat_message_points():
-    return random.choices([1,2,3,4,5],weights=[50,25,15,8,2],k=1)[0]
+    return random.choices([1, 2, 3, 4, 5], weights=[50, 25, 15, 8, 2], k=1)[0]
+
+
+async def log_chat_configuration(bot: Bot):
+    me = await bot.get_me()
+    logger.info(
+        "Bot started: username=@%s id=%s; configured CHANNEL_ID=%s CHAT_ID=%s",
+        me.username, me.id, settings.channel_id, settings.chat_id
+    )
+    for label, chat_id in (("discussion group", settings.chat_id), ("channel", settings.channel_id)):
+        try:
+            chat = await bot.get_chat(chat_id)
+            logger.info("%s resolved: id=%s type=%s title=%r", label, chat.id, chat.type, chat.title)
+            try:
+                member = await bot.get_chat_member(chat_id, me.id)
+                logger.info("Bot membership in %s: status=%s", label, member.status)
+            except Exception:
+                logger.exception("Could not check bot membership in %s (id=%s)", label, chat_id)
+        except Exception:
+            logger.exception("Configured %s ID=%s could not be resolved by Telegram", label, chat_id)
+
 
 async def main():
     await db.init()
     season = await db.ensure_season()
-    logging.info("Active season #%s ends at %s",season["id"],season["ends_at"])
+    logger.info("Active season #%s ends at %s", season["id"], season["ends_at"])
+
     bot = Bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    await log_chat_configuration(bot)
+
     dp = Dispatcher()
     dp.include_router(router)
 
-    @dp.message(F.chat.type.in_({ChatType.GROUP,ChatType.SUPERGROUP}))
+    @dp.message(F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
     async def count_chat_activity(message: Message):
-        if settings.chat_id and message.chat.id != settings.chat_id:
+        sender_id = message.from_user.id if message.from_user else None
+        logger.info(
+            "Group message received: chat_id=%s configured_CHAT_ID=%s sender_id=%s",
+            message.chat.id, settings.chat_id, sender_id
+        )
+        if message.chat.id != settings.chat_id:
+            logger.warning(
+                "Group message ignored: chat_id mismatch (received=%s configured=%s)",
+                message.chat.id, settings.chat_id
+            )
             return
         if not message.from_user or message.from_user.is_bot:
+            logger.info("Group message ignored: sender is missing or is a bot")
             return
-        await db.add_points(message.from_user,chat_message_points(),"chat")
-        # A user's reply to the auto-forwarded channel post is a channel comment.
+
+        points = chat_message_points()
+        await db.add_points(message.from_user, points, "chat")
+        logger.info(
+            "Awarded %s chat points to user_id=%s in chat_id=%s",
+            points, message.from_user.id, message.chat.id
+        )
+
+        # A reply to an auto-forwarded channel post is a channel comment.
         if message.reply_to_message and message.reply_to_message.is_automatic_forward:
-            await db.add_points(message.from_user,1,"comment")
+            await db.add_points(message.from_user, 1, "comment")
+            logger.info("Awarded 1 comment point to user_id=%s", message.from_user.id)
 
     @dp.message_reaction()
     async def count_reaction(update: MessageReactionUpdated):
-        if settings.channel_id and update.chat.id != settings.channel_id:
+        logger.info(
+            "Reaction update received: chat_id=%s configured_CHANNEL_ID=%s message_id=%s",
+            update.chat.id, settings.channel_id, update.message_id
+        )
+        if update.chat.id != settings.channel_id:
+            logger.warning(
+                "Reaction ignored: channel ID mismatch (received=%s configured=%s)",
+                update.chat.id, settings.channel_id
+            )
             return
         if update.new_reaction and update.user:
-            await db.add_reaction_once(update.user,update.message_id)
+            added = await db.add_reaction_once(update.user, update.message_id)
+            logger.info(
+                "Reaction processed for user_id=%s message_id=%s added=%s",
+                update.user.id, update.message_id, added
+            )
 
     worker = asyncio.create_task(season_worker(bot))
     try:
-        await dp.start_polling(bot,allowed_updates=list(set(dp.resolve_used_update_types() + ["message_reaction"])))
+        allowed_updates = list(set(dp.resolve_used_update_types() + ["message", "message_reaction"]))
+        logger.info("Polling started; allowed_updates=%s", allowed_updates)
+        await dp.start_polling(bot, allowed_updates=allowed_updates)
     finally:
         worker.cancel()
-        await asyncio.gather(worker,return_exceptions=True)
+        await asyncio.gather(worker, return_exceptions=True)
         await bot.session.close()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
