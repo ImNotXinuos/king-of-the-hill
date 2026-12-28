@@ -17,7 +17,7 @@ Telegram Bot API does not expose a list of individual viewers of a channel post,
 ## Setup
 1. Create a bot with @BotFather.
 2. Copy .env.example to .env and configure BOT_TOKEN, ADMIN_IDS, CHANNEL_ID and CHAT_ID. Both numeric chat IDs are required; the bot will refuse to start if either is missing.
-3. Add the bot as a channel administrator with permission to manage messages/reactions so it receives reaction updates.
+3. Add the bot as an administrator of the channel so Telegram sends it reaction updates.
 4. Add the bot to the linked discussion group. Disable privacy mode in @BotFather or make it a group administrator so it receives all group messages.
 5. Install dependencies with pip install -r requirements.txt and run python app.py.
 6. Persist the data directory on the host. Do not use ephemeral storage for the SQLite database.
