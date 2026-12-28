@@ -25,6 +25,7 @@ class Database:
 
     async def init(self):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             await conn.execute("PRAGMA journal_mode=WAL")
             await conn.executescript("""
             CREATE TABLE IF NOT EXISTS seasons (
@@ -75,6 +76,7 @@ class Database:
 
     async def ensure_season(self):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             season = await self.active_season(conn)
             if season:
                 return season
@@ -93,6 +95,7 @@ class Database:
         if user.is_bot:
             return False
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             season = await self.active_season(conn)
             if not season or datetime.fromisoformat(season["ends_at"]) <= datetime.now(timezone.utc):
                 return False
@@ -124,6 +127,7 @@ class Database:
         if user.is_bot:
             return False
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             season = await self.active_season(conn)
             if not season or datetime.fromisoformat(season["ends_at"]) <= datetime.now(timezone.utc):
                 return False
@@ -153,6 +157,7 @@ class Database:
 
     async def leaderboard(self, season_id, limit=10):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT m.user_id,m.username,m.full_name,s.points,s.chat_messages,
                           s.comments,s.reactions
@@ -165,6 +170,7 @@ class Database:
 
     async def my_score(self, season_id, user_id):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT points,chat_messages,comments,reactions
                    FROM scores WHERE season_id=? AND user_id=?""",
@@ -174,6 +180,7 @@ class Database:
 
     async def finish_expired_season(self):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             # BEGIN IMMEDIATE prevents two workers from finishing the same season.
             await conn.execute("BEGIN IMMEDIATE")
             season = await self.active_season(conn)
@@ -212,6 +219,7 @@ class Database:
 
     async def season_stats(self, season_id):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT COUNT(*) AS participants,
                           COALESCE(SUM(points),0) AS points,
@@ -225,6 +233,7 @@ class Database:
 
     async def season_history(self, limit=10):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT id,starts_at,ends_at,status,winner_id,winner_name,reward
                    FROM seasons ORDER BY id DESC LIMIT ?""",
@@ -234,6 +243,7 @@ class Database:
 
     async def pending_results(self):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT * FROM seasons
                    WHERE status='finished' AND published_at IS NULL
@@ -243,6 +253,7 @@ class Database:
 
     async def mark_result_published(self, season_id):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA foreign_keys=ON")
             await conn.execute(
                 "UPDATE seasons SET published_at=? WHERE id=? AND published_at IS NULL",
                 (now_iso(), season_id),
