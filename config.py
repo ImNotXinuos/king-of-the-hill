@@ -19,5 +19,9 @@ class Settings:
 settings = Settings(admin_ids=_ids(os.getenv("ADMIN_IDS", "")))
 if not settings.bot_token:
     raise RuntimeError("BOT_TOKEN is missing. Configure environment variables.")
+if not settings.channel_id:
+    raise RuntimeError("CHANNEL_ID is missing. Set the channel numeric ID.")
+if not settings.chat_id:
+    raise RuntimeError("CHAT_ID is missing. Set the linked discussion group numeric ID.")
 if settings.season_days < 1:
     raise RuntimeError("SEASON_DAYS must be at least 1.")
