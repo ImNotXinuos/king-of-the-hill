@@ -2,7 +2,8 @@ import asyncio
 import logging
 import random
 from aiogram import Bot, Dispatcher, F
-from aiogram.enums import ChatType
+from aiogram.enums import ChatType, ParseMode
+from aiogram.client.default import DefaultBotProperties
 from aiogram.types import Message, MessageReactionUpdated
 from config import settings
 from db import db
@@ -18,7 +19,7 @@ async def main():
     await db.init()
     season = await db.ensure_season()
     logging.info("Active season #%s ends at %s",season["id"],season["ends_at"])
-    bot = Bot(settings.bot_token)
+    bot = Bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
     dp.include_router(router)
 
@@ -42,7 +43,7 @@ async def main():
 
     worker = asyncio.create_task(season_worker(bot))
     try:
-        await dp.start_polling(bot,allowed_updates=dp.resolve_used_update_types()+["message_reaction"])
+        await dp.start_polling(bot,allowed_updates=list(set(dp.resolve_used_update_types() + ["message_reaction"])))
     finally:
         worker.cancel()
         await asyncio.gather(worker,return_exceptions=True)
