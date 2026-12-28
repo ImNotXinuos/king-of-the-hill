@@ -7,7 +7,7 @@ Telegram activity competition bot for one channel and its linked discussion grou
 - Probability: 1 point 50%, 2 points 25%, 3 points 15%, 4 points 8%, 5 points 2%.
 - A message automatically forwarded from a channel post to the discussion group earns +1 extra comment point.
 - A user's first reaction to each channel post per season earns +1 point. Removing/re-adding cannot farm points.
-- Seasons last 14 days. The winner and random 5,000–10,000 GOLD reward are published automatically.
+- Seasons last 14 days. The winner and random 5,000–10,000 GOLD reward are published automatically. A new season starts immediately after rollover; failed result announcements remain queued and are retried.
 - GOLD is not transferred by this bot; the administrator credits it manually in the game.
 - Commands: /start, /leaderboard, /me, /admin.
 
@@ -16,11 +16,11 @@ Telegram Bot API does not expose a list of individual viewers of a channel post,
 
 ## Setup
 1. Create a bot with @BotFather.
-2. Copy .env.example to .env and configure BOT_TOKEN, ADMIN_IDS, CHANNEL_ID and CHAT_ID.
+2. Copy .env.example to .env and configure BOT_TOKEN, ADMIN_IDS, CHANNEL_ID and CHAT_ID. Both numeric chat IDs are required; the bot will refuse to start if either is missing.
 3. Add the bot as a channel administrator with permission to manage messages/reactions so it receives reaction updates.
 4. Add the bot to the linked discussion group. Disable privacy mode in @BotFather or make it a group administrator so it receives all group messages.
 5. Install dependencies with pip install -r requirements.txt and run python app.py.
-6. Persist the data directory on the host.
+6. Persist the data directory on the host. Do not use ephemeral storage for the SQLite database.
 
 ## BotHost
 Create a Python worker/service, set environment variables from .env.example in BotHost settings, and use python app.py as the start command. Never commit the real bot token.
