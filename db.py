@@ -189,7 +189,7 @@ class Database:
             )
             winner = await cur.fetchone()
             reward = random.randint(5000, 10000) if winner else None
-            winner_name = (winner["username"] or winner["full_name"]) if winner else None
+            winner_name = ("@" + winner["username"] if winner["username"] else winner["full_name"]) if winner else None
 
             await conn.execute(
                 """UPDATE seasons SET status='finished',winner_id=?,winner_name=?,reward=?
