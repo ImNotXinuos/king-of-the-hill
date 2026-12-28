@@ -18,13 +18,12 @@ class Database:
     async def connect(self):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
         # Return an unstarted connection. The async context manager starts it
-        # exactly once when entering: `async with await self.connect()`.
-        conn = aiosqlite.connect(self.path)
-        conn.row_factory = aiosqlite.Row
-        return conn
+        # exactly once; row_factory is configured after entering the context.
+        return aiosqlite.connect(self.path)
 
     async def init(self):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             await conn.execute("PRAGMA journal_mode=WAL")
             await conn.executescript("""
@@ -76,6 +75,7 @@ class Database:
 
     async def ensure_season(self):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             season = await self.active_season(conn)
             if season:
@@ -95,6 +95,7 @@ class Database:
         if user.is_bot:
             return False
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             season = await self.active_season(conn)
             if not season or datetime.fromisoformat(season["ends_at"]) <= datetime.now(timezone.utc):
@@ -127,6 +128,7 @@ class Database:
         if user.is_bot:
             return False
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             season = await self.active_season(conn)
             if not season or datetime.fromisoformat(season["ends_at"]) <= datetime.now(timezone.utc):
@@ -157,6 +159,7 @@ class Database:
 
     async def leaderboard(self, season_id, limit=10):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT m.user_id,m.username,m.full_name,s.points,s.chat_messages,
@@ -170,6 +173,7 @@ class Database:
 
     async def my_score(self, season_id, user_id):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT points,chat_messages,comments,reactions
@@ -180,6 +184,7 @@ class Database:
 
     async def finish_expired_season(self):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             # BEGIN IMMEDIATE prevents two workers from finishing the same season.
             await conn.execute("BEGIN IMMEDIATE")
@@ -219,6 +224,7 @@ class Database:
 
     async def season_stats(self, season_id):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT COUNT(*) AS participants,
@@ -233,6 +239,7 @@ class Database:
 
     async def season_history(self, limit=10):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT id,starts_at,ends_at,status,winner_id,winner_name,reward
@@ -243,6 +250,7 @@ class Database:
 
     async def pending_results(self):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             cur = await conn.execute(
                 """SELECT * FROM seasons
@@ -253,6 +261,7 @@ class Database:
 
     async def mark_result_published(self, season_id):
         async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
             await conn.execute("PRAGMA foreign_keys=ON")
             await conn.execute(
                 "UPDATE seasons SET published_at=? WHERE id=? AND published_at IS NULL",
