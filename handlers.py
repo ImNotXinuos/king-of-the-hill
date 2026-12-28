@@ -1,3 +1,5 @@
+import html
+
 from aiogram import Router, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
@@ -7,7 +9,7 @@ from db import db
 router = Router()
 
 def display_name(row):
-    return "@" + row["username"] if row["username"] else row["full_name"]
+    return html.escape("@" + row["username"] if row["username"] else row["full_name"])
 
 def keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
