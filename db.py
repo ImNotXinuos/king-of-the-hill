@@ -208,6 +208,29 @@ class Database:
             await conn.commit()
             return {"season": dict(season), "winner": dict(winner) if winner else None, "reward": reward}
 
+
+    async def season_stats(self, season_id):
+        async with await self.connect() as conn:
+            cur = await conn.execute(
+                """SELECT COUNT(*) AS participants,
+                          COALESCE(SUM(points),0) AS points,
+                          COALESCE(SUM(chat_messages),0) AS chat_messages,
+                          COALESCE(SUM(comments),0) AS comments,
+                          COALESCE(SUM(reactions),0) AS reactions
+                   FROM scores WHERE season_id=?""",
+                (season_id,),
+            )
+            return await cur.fetchone()
+
+    async def season_history(self, limit=10):
+        async with await self.connect() as conn:
+            cur = await conn.execute(
+                """SELECT id,starts_at,ends_at,status,winner_id,winner_name,reward
+                   FROM seasons ORDER BY id DESC LIMIT ?""",
+                (limit,),
+            )
+            return await cur.fetchall()
+
     async def pending_results(self):
         async with await self.connect() as conn:
             cur = await conn.execute(
