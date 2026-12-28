@@ -29,7 +29,8 @@ async def main():
         if not message.from_user or message.from_user.is_bot:
             return
         await db.add_points(message.from_user,chat_message_points(),"chat")
-        if message.is_automatic_forward:
+        # A user's reply to the auto-forwarded channel post is a channel comment.
+        if message.reply_to_message and message.reply_to_message.is_automatic_forward:
             await db.add_points(message.from_user,1,"comment")
 
     @dp.message_reaction()
