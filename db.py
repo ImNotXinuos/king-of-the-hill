@@ -19,12 +19,12 @@ class Database:
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
         conn = await aiosqlite.connect(self.path)
         conn.row_factory = aiosqlite.Row
-        await conn.execute("PRAGMA journal_mode=WAL")
         await conn.execute("PRAGMA foreign_keys=ON")
         return conn
 
     async def init(self):
         async with await self.connect() as conn:
+            await conn.execute("PRAGMA journal_mode=WAL")
             await conn.executescript("""
             CREATE TABLE IF NOT EXISTS seasons (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
