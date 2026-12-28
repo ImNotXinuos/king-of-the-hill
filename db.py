@@ -17,9 +17,10 @@ class Database:
 
     async def connect(self):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        conn = await aiosqlite.connect(self.path)
+        # Return an unstarted connection. The async context manager starts it
+        # exactly once when entering: `async with await self.connect()`.
+        conn = aiosqlite.connect(self.path)
         conn.row_factory = aiosqlite.Row
-        await conn.execute("PRAGMA foreign_keys=ON")
         return conn
 
     async def init(self):
