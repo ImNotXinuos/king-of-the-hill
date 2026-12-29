@@ -67,6 +67,14 @@ async def main():
             logger.info("Group message ignored: sender is missing or is a bot")
             return
 
+        participation_start = await db.ensure_participation_start(message.from_user, message.date)
+        if not participation_start or message.date < participation_start:
+            logger.info(
+                "Group message ignored: message predates participation start; user_id=%s message_date=%s start=%s",
+                message.from_user.id, message.date, participation_start
+            )
+            return
+
         points = chat_message_points()
         await db.add_points(message.from_user, points, "chat")
         logger.info(
@@ -75,9 +83,22 @@ async def main():
         )
 
         # A reply to an auto-forwarded channel post is a channel comment.
-        if message.reply_to_message and message.reply_to_message.is_automatic_forward:
+        # The source post must have been published after this participant started.
+        if (
+            message.reply_to_message
+            and message.reply_to_message.is_automatic_forward
+            and message.reply_to_message.date >= participation_start
+        ):
             await db.add_points(message.from_user, 1, "comment")
             logger.info("Awarded 1 comment point to user_id=%s", message.from_user.id)
+
+    @dp.channel_post(F.chat.id == settings.channel_id)
+    async def remember_channel_post(message: Message):
+        await db.save_channel_post(message.message_id, message.date)
+        logger.info(
+            "Stored channel post date: message_id=%s date=%s",
+            message.message_id, message.date
+        )
 
     @dp.message_reaction()
     async def count_reaction(update: MessageReactionUpdated):
