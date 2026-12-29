@@ -60,11 +60,32 @@ class Database:
                 message_id INTEGER NOT NULL,
                 PRIMARY KEY(season_id,user_id,message_id)
             );
+            CREATE TABLE IF NOT EXISTS participation_starts (
+                season_id INTEGER NOT NULL REFERENCES seasons(id),
+                user_id INTEGER NOT NULL,
+                started_at TEXT NOT NULL,
+                PRIMARY KEY(season_id,user_id)
+            );
+            CREATE TABLE IF NOT EXISTS channel_posts (
+                message_id INTEGER PRIMARY KEY,
+                posted_at TEXT NOT NULL
+            );
             """)
             # Upgrade databases created by earlier versions.
             columns = await (await conn.execute("PRAGMA table_info(seasons)")).fetchall()
             if "published_at" not in {row["name"] for row in columns}:
                 await conn.execute("ALTER TABLE seasons ADD COLUMN published_at TEXT")
+            # Existing participants keep their earned points; from this deployment onward,
+            # only posts published after their participation baseline can earn new points.
+            season = await self.active_season(conn)
+            if season:
+                baseline = now_iso()
+                await conn.execute(
+                    """INSERT OR IGNORE INTO participation_starts(season_id,user_id,started_at)
+                       SELECT ?,user_id,? FROM scores
+                       WHERE season_id=? AND chat_messages>0""",
+                    (season["id"], baseline, season["id"]),
+                )
             await conn.commit()
 
     async def active_season(self, conn):
@@ -90,6 +111,37 @@ class Database:
             return await (await conn.execute(
                 "SELECT * FROM seasons WHERE id=?", (cur.lastrowid,)
             )).fetchone()
+
+    async def ensure_participation_start(self, user, started_at):
+        """Set the participant baseline at their first group message in this season."""
+        if user.is_bot:
+            return None
+        timestamp = started_at.astimezone(timezone.utc).isoformat()
+        async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute("PRAGMA foreign_keys=ON")
+            season = await self.active_season(conn)
+            if not season:
+                return None
+            await conn.execute(
+                "INSERT OR IGNORE INTO participation_starts(season_id,user_id,started_at) VALUES(?,?,?)",
+                (season["id"], user.id, timestamp),
+            )
+            row = await (await conn.execute(
+                "SELECT started_at FROM participation_starts WHERE season_id=? AND user_id=?",
+                (season["id"], user.id),
+            )).fetchone()
+            await conn.commit()
+            return datetime.fromisoformat(row["started_at"]) if row else None
+
+    async def save_channel_post(self, message_id, posted_at):
+        timestamp = posted_at.astimezone(timezone.utc).isoformat()
+        async with await self.connect() as conn:
+            await conn.execute(
+                "INSERT OR REPLACE INTO channel_posts(message_id,posted_at) VALUES(?,?)",
+                (message_id, timestamp),
+            )
+            await conn.commit()
 
     async def add_points(self, user, points, kind):
         if user.is_bot:
@@ -132,6 +184,18 @@ class Database:
             await conn.execute("PRAGMA foreign_keys=ON")
             season = await self.active_season(conn)
             if not season or datetime.fromisoformat(season["ends_at"]) <= datetime.now(timezone.utc):
+                return False
+            baseline = await (await conn.execute(
+                "SELECT started_at FROM participation_starts WHERE season_id=? AND user_id=?",
+                (season["id"], user.id),
+            )).fetchone()
+            post = await (await conn.execute(
+                "SELECT posted_at FROM channel_posts WHERE message_id=?", (message_id,)
+            )).fetchone()
+            # No points for reactions on posts from before the participant's first chat message.
+            if not baseline or not post:
+                return False
+            if datetime.fromisoformat(post["posted_at"]) < datetime.fromisoformat(baseline["started_at"]):
                 return False
             await conn.execute(
                 """INSERT INTO members VALUES(?,?,?,?)
