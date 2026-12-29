@@ -4,6 +4,7 @@ Telegram activity competition bot for one channel and its linked discussion grou
 
 ## Mechanics
 - Every new message in the configured group earns random 1–5 points.
+- A participant's activity starts with their first message in the group. Channel posts published before that message, comments on those older posts, and reactions to them do not earn that participant points.
 - Probability: 1 point 50%, 2 points 25%, 3 points 15%, 4 points 8%, 5 points 2%.
 - A message automatically forwarded from a channel post to the discussion group earns +1 extra comment point.
 - A user's first reaction to each channel post per season earns +1 point. Removing/re-adding cannot farm points.
