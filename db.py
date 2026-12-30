@@ -195,7 +195,7 @@ class Database:
             # No points for reactions on posts from before the participant's first chat message.
             if not baseline or not post:
                 return False
-            if datetime.fromisoformat(post["posted_at"]) < datetime.fromisoformat(baseline["started_at"]):
+            if datetime.fromisoformat(post["posted_at"]) <= datetime.fromisoformat(baseline["started_at"]):
                 return False
             await conn.execute(
                 """INSERT INTO members VALUES(?,?,?,?)
@@ -220,6 +220,32 @@ class Database:
             )
             await conn.commit()
             return True
+
+    async def reset_points_by_username(self, username):
+        """Reset only the total points for a member in the active season."""
+        normalized = username.strip().lstrip("@").casefold()
+        if not normalized:
+            return None
+        async with await self.connect() as conn:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute("PRAGMA foreign_keys=ON")
+            season = await self.active_season(conn)
+            if not season:
+                return None
+            member = await (await conn.execute(
+                "SELECT user_id,username,full_name FROM members WHERE lower(username)=?",
+                (normalized,),
+            )).fetchone()
+            if not member:
+                return None
+            cur = await conn.execute(
+                "UPDATE scores SET points=0 WHERE season_id=? AND user_id=?",
+                (season["id"], member["user_id"]),
+            )
+            await conn.commit()
+            if cur.rowcount == 0:
+                return None
+            return dict(member)
 
     async def leaderboard(self, season_id, limit=10):
         async with await self.connect() as conn:
