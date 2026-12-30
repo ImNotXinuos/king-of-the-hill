@@ -51,6 +51,10 @@ def is_admin(user_id):
     return user_id in settings.admin_ids
 
 
+def is_owner(user_id):
+    return settings.owner_id != 0 and user_id == settings.owner_id
+
+
 async def admin_overview_text():
     season = await db.ensure_season()
     stats = await db.season_stats(season["id"])
@@ -122,6 +126,24 @@ async def me_command(message: Message):
         f"❤️ Реакций: {score['reactions']}"
     )
 
+
+@router.message(Command("resetpoints"))
+async def reset_points_command(message: Message):
+    if not message.from_user or not is_owner(message.from_user.id):
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2 or not parts[1].strip().startswith("@"):
+        await message.answer("Использование: <code>/resetpoints @username</code>")
+        return
+    username = parts[1].strip().split()[0]
+    member = await db.reset_points_by_username(username)
+    if not member:
+        await message.answer(
+            f"Не нашёл участника {html.escape(username)} с очками в активном сезоне."
+        )
+        return
+    display = html.escape("@" + member["username"] if member["username"] else member["full_name"])
+    await message.answer(f"✅ Очки участника {display} обнулены.")
 
 @router.message(Command("admin"))
 async def admin_command(message: Message):
